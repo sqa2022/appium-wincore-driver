@@ -1,0 +1,28 @@
+name: Verify WinCore elevated window attachment
+on:
+  push:
+    branches: [verify/integrity-attach-d1c6a5e]
+permissions:
+  contents: read
+jobs:
+  attach:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: d1c6a5eb1c633d85587013f1ea556ce273489a3e
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Attach a Medium WinCore process to a real High window
+        shell: pwsh
+        env:
+          WINCORE_TEST_SERVER_EXE: ${{ github.workspace }}\csharp\WincoreServer\bin\Release\net10.0-windows\win-x64\WincoreServer.exe
+        run: |
+          if (-not (whoami /groups | Select-String -SimpleMatch 'S-1-16-12288')) {
+            throw 'This check requires a High-integrity Windows fixture.'
+          }
+          git rev-parse HEAD
+          dotnet test csharp/WincoreServer.Tests/WincoreServer.Tests.csproj -c Release --filter FullyQualifiedName~IntegrityAttachTests --logger "console;verbosity=detailed"
