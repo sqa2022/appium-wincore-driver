@@ -80,6 +80,7 @@ public class ConditionValueTests
     public void PatternAvailability_NameResolvesToPropertyId(string name, int expected)
     {
         Assert.Equal(expected, ConditionBuilder.GetPropertyId(name));
+        Assert.Equal(expected, ConditionBuilder.GetPropertyId(name.ToLowerInvariant()));
     }
 
     [Theory]
@@ -93,6 +94,8 @@ public class ConditionValueTests
     }
 
     [Theory]
+    [InlineData("\"None\"", 0)]
+    [InlineData("0", 0)]
     [InlineData("\"Horizontal\"", 1)]
     [InlineData("\"vertical\"", 2)]
     [InlineData("1", 1)]

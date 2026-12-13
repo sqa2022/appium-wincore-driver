@@ -81,6 +81,17 @@ describe('parseUiaSelector', () => {
       });
     });
 
+    for (const [property, enumType] of [
+      ['Orientation', 'OrientationType'],
+      ['HeadingLevel', 'AutomationHeadingLevel'],
+    ]) {
+      it(`accepts a named or numeric zero for ${property}`, () => {
+        const condition = (literal: string) => parseUiaSelector(P(`${property}Property`, literal));
+        assert.deepEqual(condition(`[${enumType}]::None`), {type: 'property', property, value: 'None'});
+        assert.deepEqual(condition('0'), {type: 'property', property, value: 0});
+      });
+    }
+
     it('sends Point values as structured JSON', () => {
       assert.deepEqual(parseUiaSelector(P('ClickablePointProperty', '[System.Windows.Point]::new(1, -2.5)')), {
         type: 'property',
@@ -442,6 +453,22 @@ describe('parseUiaSelector', () => {
   });
 
   describe('boolean values', () => {
+    for (const property of [
+      'IsItemContainerPatternAvailable',
+      'IsVirtualizedItemPatternAvailable',
+      'IsSynchronizedInputPatternAvailable',
+    ]) {
+      it(`preserves both boolean values for ${property}`, () => {
+        for (const value of [true, false]) {
+          assert.deepEqual(parseUiaSelector(P(`${property}Property`, `$${value}`)), {
+            type: 'property',
+            property: property.toLowerCase(),
+            value,
+          });
+        }
+      });
+    }
+
     it('accepts $true / $false / bare true / false for boolean properties', () => {
       const isEnabled = (value: boolean) => ({type: 'property', property: 'IsEnabled', value});
       assert.deepEqual(parseUiaSelector(P('IsEnabledProperty', '$true')), isEnabled(true));

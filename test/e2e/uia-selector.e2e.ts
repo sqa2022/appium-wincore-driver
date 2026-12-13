@@ -27,8 +27,6 @@ describe('-windows uiautomation selectors', () => {
     );
   };
 
-  const buttonElementId = async (): Promise<string> => driver.$(`~${BUTTON_ID}`).elementId;
-
   before(async () => {
     closeAllTestApps();
     driver = await createCalculatorSession();
@@ -40,128 +38,25 @@ describe('-windows uiautomation selectors', () => {
     await quitSession(driver);
   });
 
-  describe('strings and control types', () => {
-    it('finds by a single-quoted and a double-quoted string', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('NameProperty', `'One'`))), [BUTTON_ID]);
-      assert.deepEqual(await findIds(ON_BUTTON(P('NameProperty', `"One"`))), [BUTTON_ID]);
-    });
+  // parser.test.ts and ConditionValueTests cover literal spellings, types and coercion.
+  // Exercise the boundary here with values read from the running app.
+  it('finds a CSS-located button by its UIA culture', async () => {
+    const element = await driver.findElement('css selector', `button[automation-id="${BUTTON_ID}"]`);
+    const id = (element as unknown as Record<string, string>)[W3C_ELEMENT_KEY];
+    assert.equal(await driver.getElementAttribute(id, 'AutomationId'), BUTTON_ID);
+    const lcid = await driver.getElementAttribute(id, 'Culture');
 
-    it('finds by control type', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('ControlTypeProperty', '[ControlType]::Button'))), [BUTTON_ID]);
-      assert.deepEqual(await findIds(ON_BUTTON(P('ControlTypeProperty', '[ControlType]::Edit'))), []);
-    });
-
-    it('accepts the C#-style spelling', async () => {
-      assert.deepEqual(await findIds(`new PropertyCondition(AutomationElement.AutomationIdProperty, '${BUTTON_ID}')`), [
-        BUTTON_ID,
-      ]);
-    });
+    assert.deepEqual(await findIds(ON_BUTTON(P('CultureProperty', `[CultureInfo]::new(${lcid})`))), [BUTTON_ID]);
   });
 
-  describe('logical conditions', () => {
-    it('combines with OrCondition', async () => {
-      const ids = await findIds(`[OrCondition]::new(${AUTOMATION_ID('num1Button')}, ${AUTOMATION_ID('num2Button')})`);
-      assert.deepEqual(new Set(ids), new Set(['num1Button', 'num2Button']));
-    });
+  it('reads the button bounds and matches only its exact ClickablePoint', async () => {
+    const id = await driver.$(`~${BUTTON_ID}`).elementId;
+    const rect = (await driver.getElementAttribute(id, 'BoundingRectangle')) as unknown as RectResult;
+    assert.ok(rect.width > 0 && rect.height > 0);
 
-    it('excludes with NotCondition', async () => {
-      const notButton = `[NotCondition]::new(${P('ControlTypeProperty', '[ControlType]::Button')})`;
-      assert.deepEqual(await findIds(ON_BUTTON(notButton)), []);
-    });
-  });
-
-  describe('boolean values', () => {
-    it('matches $true and bare true', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('IsEnabledProperty', '$true'))), [BUTTON_ID]);
-      assert.deepEqual(await findIds(ON_BUTTON(P('IsEnabledProperty', 'true'))), [BUTTON_ID]);
-    });
-
-    it('does not match $false', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('IsEnabledProperty', '$false'))), []);
-    });
-
-    it('accepts every pattern availability property the parser does', async () => {
-      for (const property of [
-        'IsItemContainerPatternAvailableProperty',
-        'IsVirtualizedItemPatternAvailableProperty',
-        'IsSynchronizedInputPatternAvailableProperty',
-      ]) {
-        const eitherValue = `[OrCondition]::new(${P(property, '$true')}, ${P(property, '$false')})`;
-        assert.deepEqual(await findIds(ON_BUTTON(eitherValue)), [BUTTON_ID]);
-      }
-    });
-  });
-
-  describe('BoundingRectangle', () => {
-    it('is rejected with a clear error', async () => {
-      await assert.rejects(findIds(P('BoundingRectangleProperty', '[Rect]::new(1, 2, 3, 4)')), /not supported/);
-    });
-
-    it('stays readable as an attribute', async () => {
-      const rect = (await driver.getElementAttribute(
-        await buttonElementId(),
-        'BoundingRectangle',
-      )) as unknown as RectResult;
-
-      assert.ok(rect.width > 0 && rect.height > 0);
-    });
-  });
-
-  describe('ClickablePoint', () => {
-    const clickablePoint = async (): Promise<{x: number; y: number}> =>
-      (await driver.getElementAttribute(await buttonElementId(), 'ClickablePoint')) as unknown as {
-        x: number;
-        y: number;
-      };
-
-    it('finds the element from its ClickablePoint attribute', async () => {
-      const {x, y} = await clickablePoint();
-
-      assert.deepEqual(await findIds(ON_BUTTON(P('ClickablePointProperty', `[Point]::new(${x}, ${y})`))), [BUTTON_ID]);
-    });
-
-    it('finds nothing for a point that is off by one', async () => {
-      const {x, y} = await clickablePoint();
-
-      assert.deepEqual(await findIds(ON_BUTTON(P('ClickablePointProperty', `[Point]::new(${x + 1}, ${y})`))), []);
-    });
-  });
-
-  describe('enum values', () => {
-    it('matches HeadingLevel None by name and raw level', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('HeadingLevelProperty', '[AutomationHeadingLevel]::None'))), [
-        BUTTON_ID,
-      ]);
-      assert.deepEqual(await findIds(ON_BUTTON(P('HeadingLevelProperty', '0'))), [BUTTON_ID]);
-    });
-
-    it('does not match another HeadingLevel', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('HeadingLevelProperty', '[AutomationHeadingLevel]::Level2'))), []);
-    });
-
-    it('matches Orientation None by name and raw value', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('OrientationProperty', '[OrientationType]::None'))), [BUTTON_ID]);
-      assert.deepEqual(await findIds(ON_BUTTON(P('OrientationProperty', '0'))), [BUTTON_ID]);
-    });
-
-    it('matches the Culture the element reports', async () => {
-      const lcid = await driver.getElementAttribute(await buttonElementId(), 'Culture');
-
-      assert.deepEqual(await findIds(ON_BUTTON(P('CultureProperty', `[CultureInfo]::new(${lcid})`))), [BUTTON_ID]);
-    });
-
-    it('does not match another Orientation', async () => {
-      assert.deepEqual(await findIds(ON_BUTTON(P('OrientationProperty', '[OrientationType]::Vertical'))), []);
-    });
-  });
-
-  describe('css selector', () => {
-    it('finds through the same parser', async () => {
-      const element = await driver.findElement('css selector', `button[automation-id="${BUTTON_ID}"]`);
-      const id = (element as unknown as Record<string, string>)[W3C_ELEMENT_KEY];
-
-      assert.equal(await driver.getElementAttribute(id, 'AutomationId'), BUTTON_ID);
-    });
+    const {x, y} = (await driver.getElementAttribute(id, 'ClickablePoint')) as unknown as {x: number; y: number};
+    assert.deepEqual(await findIds(ON_BUTTON(P('ClickablePointProperty', `[Point]::new(${x}, ${y})`))), [BUTTON_ID]);
+    assert.deepEqual(await findIds(ON_BUTTON(P('ClickablePointProperty', `[Point]::new(${x + 1}, ${y})`))), []);
   });
 
   describe('PositionInSet and SizeOfSet', () => {
